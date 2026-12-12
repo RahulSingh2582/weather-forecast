@@ -83,6 +83,20 @@ features: {
 },
 ```
 
+## Deployment (Vercel)
+
+Environment files are not in git, so they are created during the build by `scripts/set-env.mjs` (runs automatically before `npm run build`).
+
+1. In Vercel go to **Project → Settings → Environment Variables** and add:
+
+   | Name | Value |
+   |---|---|
+   | `WEATHER_API_KEY` | your WeatherAPI key |
+   | `FEATURE_THEME_TOGGLE` | optional, `false` to hide the theme button |
+
+2. Build command: `npm run build`, output directory: `dist/Weather-app/browser`.
+3. Redeploy.
+
 ## Project structure
 
 ```
