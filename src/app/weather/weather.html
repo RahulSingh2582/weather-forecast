@@ -1,0 +1,299 @@
+<div class="app" [class]="getTheme()" [class.dark]="theme === 'dark'">
+  <div class="container">
+
+    <!-- Top bar -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-logo material-icons-round">wb_cloudy</span>
+        <div>
+          <h1>Weather Forecast</h1>
+          <p class="tagline">{{ parentName }}</p>
+        </div>
+      </div>
+
+      <div class="search">
+        <span class="material-icons-round search-icon">search</span>
+        <input type="text" placeholder="Search any city…" autocomplete="off"
+          [(ngModel)]="city" (input)="onSearchInput()" (keyup.enter)="searchCity()" (blur)="hideSuggestions()" />
+
+        @if (suggestions.length > 0) {
+        <ul class="suggestions">
+          @for (place of suggestions; track place.id) {
+          <li (click)="selectCity(place)">
+            <span class="material-icons-round">location_on</span>
+            <div>
+              <strong>{{ place.name }}</strong>
+              <small>{{ place.region }}, {{ place.country }}</small>
+            </div>
+          </li>
+          }
+        </ul>
+        }
+      </div>
+
+      <div class="actions">
+        <!-- Controlled by environment.features.themeToggle -->
+        @if (showThemeToggle) {
+        <button class="icon-btn glass" (click)="toggleTheme()"
+          [title]="theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'">
+          <span class="material-icons-round">{{ theme === 'dark' ? 'light_mode' : 'dark_mode' }}</span>
+        </button>
+        }
+
+        <div class="unit-toggle">
+          <button [class.active]="unit === 'C'" (click)="unit = 'C'">°C</button>
+          <button [class.active]="unit === 'F'" (click)="unit = 'F'">°F</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Loading -->
+    @if (loading) {
+    <div class="status-line"><span class="pulse-dot"></span>{{ loadingText }}</div>
+    <div class="grid skeleton">
+      <div class="card hero sk"></div>
+      <div class="card days sk"></div>
+    </div>
+    }
+
+    <!-- Error -->
+    @else if (errorMessage) {
+    <div class="card message-card">
+      <span class="material-icons-round big-icon">cloud_off</span>
+      <h2>Oops!</h2>
+      <p>{{ errorMessage }}</p>
+      <div class="btn-row">
+        <button class="btn primary" (click)="refresh()">
+          <span class="material-icons-round">refresh</span> Try again
+        </button>
+      </div>
+    </div>
+    }
+
+    <!-- Weather -->
+    @else if (weather) {
+
+    <!-- Alerts -->
+    @for (alert of weather.alerts?.alert; track $index) {
+    <details class="banner alert-banner">
+      <summary>
+        <span class="material-icons-round">warning_amber</span>
+        <strong>{{ alert.event }}</strong>
+      </summary>
+      <p>{{ alert.desc }}</p>
+    </details>
+    }
+
+    <main class="grid">
+
+      <!-- Current weather -->
+      <section class="card hero">
+        <div class="hero-top">
+          <div class="place">
+            <h2>
+              <span class="material-icons-round">{{ isMyLocation ? 'near_me' : 'location_on' }}</span>
+              {{ weather.location.name }}
+            </h2>
+            <p class="muted">{{ weather.location.region }}, {{ weather.location.country }}</p>
+            <p class="time">{{ toDate(weather.location.localtime) | date: 'EEEE, d MMMM · h:mm a' }}</p>
+          </div>
+          <button class="icon-btn glass" title="Refresh" (click)="refresh()">
+            <span class="material-icons-round">refresh</span>
+          </button>
+        </div>
+
+        <div class="hero-main">
+          <div>
+            <div class="temp">
+              {{ temp(weather.current.temp_c, weather.current.temp_f) }}<span class="deg">°{{ unit }}</span>
+            </div>
+            <p class="condition">{{ weather.current.condition.text }}</p>
+            <p class="hilo">
+              <span>H: {{ temp(days[0].day.maxtemp_c, days[0].day.maxtemp_f) }}°</span>
+              <span>L: {{ temp(days[0].day.mintemp_c, days[0].day.mintemp_f) }}°</span>
+              <span>Feels like {{ temp(weather.current.feelslike_c, weather.current.feelslike_f) }}°</span>
+            </p>
+          </div>
+          <img class="hero-icon" [src]="icon(weather.current.condition.icon)" [alt]="weather.current.condition.text">
+        </div>
+
+        <div class="chips">
+          @if (isMyLocation) {
+          <span class="chip">
+            <span class="material-icons-round">gps_fixed</span>Your live location · ±{{ accuracyText }}
+          </span>
+          }
+
+          <!-- Low accuracy usually means the browser fell back to IP location -->
+          @if (isMyLocation && accuracyKm > 5) {
+          <span class="chip chip-warn">
+            <span class="material-icons-round">info</span>Approximate. Turn on device location for an exact place.
+          </span>
+          }
+          @if (isApproxLocation) {
+          <span class="chip chip-warn">
+            <span class="material-icons-round">info</span>{{ approxReason }} Showing approximate location.
+          </span>
+          }
+          <span class="chip">
+            <span class="material-icons-round">schedule</span>
+            Updated {{ toDate(weather.current.last_updated) | date: 'h:mm a' }}
+          </span>
+        </div>
+      </section>
+
+      <!-- Next 24 hours -->
+      <section class="card hourly">
+        <h3 class="card-title"><span class="material-icons-round">schedule</span>Next 24 hours</h3>
+        <div class="hour-scroll">
+          @for (hour of hours; track hour.time_epoch; let first = $first) {
+          <div class="hour" [class.now]="first">
+            <span class="h-time">{{ first ? 'Now' : (toDate(hour.time) | date: 'h a') }}</span>
+            <img [src]="icon(hour.condition.icon)" [alt]="hour.condition.text" width="44" height="44">
+            <span class="h-temp">{{ temp(hour.temp_c, hour.temp_f) }}°</span>
+            <span class="h-rain">
+              <span class="material-icons-round">water_drop</span>{{ hour.chance_of_rain }}%
+            </span>
+          </div>
+          }
+        </div>
+      </section>
+
+      <!-- Daily forecast -->
+      <section class="card days">
+        <h3 class="card-title"><span class="material-icons-round">calendar_month</span>{{ days.length }}-day forecast</h3>
+        <ul class="day-list">
+          @for (item of days; track item.date; let first = $first) {
+          <li class="day">
+            <div class="d-label">
+              <strong>{{ first ? 'Today' : (item.date | date: 'EEEE') }}</strong>
+              <small>{{ item.day.condition.text }}</small>
+            </div>
+            <img [src]="icon(item.day.condition.icon)" [alt]="item.day.condition.text" width="40" height="40">
+            <span class="d-rain"><span class="material-icons-round">water_drop</span>{{ item.day.daily_chance_of_rain }}%</span>
+            <span class="d-temps">
+              <strong>{{ temp(item.day.maxtemp_c, item.day.maxtemp_f) }}°</strong>
+              <span class="muted">{{ temp(item.day.mintemp_c, item.day.mintemp_f) }}°</span>
+            </span>
+          </li>
+          }
+        </ul>
+      </section>
+
+      <!-- Details -->
+      <section class="details-wrap">
+        <div class="card tile">
+          <span class="tile-label"><span class="material-icons-round">water_drop</span>Humidity</span>
+          <div class="tile-value">{{ weather.current.humidity }}%</div>
+          <span class="tile-sub">Dew point {{ temp(weather.current.dewpoint_c, weather.current.dewpoint_f) }}°</span>
+        </div>
+
+        <div class="card tile">
+          <span class="tile-label"><span class="material-icons-round">air</span>Wind</span>
+          <div class="tile-value">
+            {{ unit === 'C' ? weather.current.wind_kph + ' km/h' : weather.current.wind_mph + ' mph' }}
+            <span class="material-icons-round wind-arrow" [style.rotate.deg]="weather.current.wind_degree + 180">navigation</span>
+          </div>
+          <span class="tile-sub">From {{ weather.current.wind_dir }} · Gusts {{ unit === 'C' ? weather.current.gust_kph + ' km/h' : weather.current.gust_mph + ' mph' }}</span>
+        </div>
+
+        <div class="card tile">
+          <span class="tile-label"><span class="material-icons-round">wb_sunny</span>UV index</span>
+          <div class="tile-value">{{ weather.current.uv }}</div>
+          <span class="tile-sub">{{ getUvText(weather.current.uv) }}</span>
+        </div>
+
+        <div class="card tile">
+          <span class="tile-label"><span class="material-icons-round">visibility</span>Visibility</span>
+          <div class="tile-value">{{ unit === 'C' ? weather.current.vis_km + ' km' : weather.current.vis_miles + ' mi' }}</div>
+          <span class="tile-sub">How far you can see clearly</span>
+        </div>
+
+        <div class="card tile">
+          <span class="tile-label"><span class="material-icons-round">speed</span>Pressure</span>
+          <div class="tile-value">{{ weather.current.pressure_mb }} hPa</div>
+          <span class="tile-sub">Air pressure</span>
+        </div>
+
+        <div class="card tile">
+          <span class="tile-label"><span class="material-icons-round">umbrella</span>Precipitation</span>
+          <div class="tile-value">{{ weather.current.precip_mm }} mm</div>
+          <span class="tile-sub">{{ days[0].day.daily_chance_of_rain }}% chance of rain today</span>
+        </div>
+
+        <div class="card tile">
+          <span class="tile-label"><span class="material-icons-round">cloud</span>Cloud cover</span>
+          <div class="tile-value">{{ weather.current.cloud }}%</div>
+          <span class="tile-sub">Of the sky covered by clouds</span>
+        </div>
+
+        <div class="card tile">
+          <span class="tile-label"><span class="material-icons-round">thermostat</span>Feels like</span>
+          <div class="tile-value">{{ temp(weather.current.feelslike_c, weather.current.feelslike_f) }}°</div>
+          <span class="tile-sub">Actual {{ temp(weather.current.temp_c, weather.current.temp_f) }}°</span>
+        </div>
+      </section>
+
+      <!-- Air quality -->
+      @if (weather.current.air_quality; as air) {
+      <section class="card aqi">
+        <h3 class="card-title"><span class="material-icons-round">eco</span>Air quality</h3>
+        <div class="aqi-head">
+          <span class="aqi-badge" [class]="'aqi-badge aqi-' + air['us-epa-index']">{{ air['us-epa-index'] }}</span>
+          <div>
+            <strong>{{ getAqiText(air['us-epa-index']) }}</strong>
+            <p class="muted">US EPA index (1 = best, 6 = worst)</p>
+          </div>
+        </div>
+        <div class="pollutants">
+          <div class="pollutant"><small>PM2.5</small><strong>{{ air.pm2_5 | number: '1.0-1' }}</strong></div>
+          <div class="pollutant"><small>PM10</small><strong>{{ air.pm10 | number: '1.0-1' }}</strong></div>
+          <div class="pollutant"><small>O₃</small><strong>{{ air.o3 | number: '1.0-1' }}</strong></div>
+          <div class="pollutant"><small>NO₂</small><strong>{{ air.no2 | number: '1.0-1' }}</strong></div>
+          <div class="pollutant"><small>SO₂</small><strong>{{ air.so2 | number: '1.0-1' }}</strong></div>
+          <div class="pollutant"><small>CO</small><strong>{{ air.co | number: '1.0-1' }}</strong></div>
+        </div>
+        <p class="note">All values in μg/m³</p>
+      </section>
+      }
+
+      <!-- Sun & moon -->
+      <section class="card astro">
+        <h3 class="card-title"><span class="material-icons-round">wb_twilight</span>Sun &amp; moon</h3>
+        <div class="astro-grid">
+          <div class="astro-item">
+            <span class="material-icons-round">wb_sunny</span>
+            <small>Sunrise</small><strong>{{ days[0].astro.sunrise }}</strong>
+          </div>
+          <div class="astro-item">
+            <span class="material-icons-round">wb_twilight</span>
+            <small>Sunset</small><strong>{{ days[0].astro.sunset }}</strong>
+          </div>
+          <div class="astro-item">
+            <span class="material-icons-round">bedtime</span>
+            <small>Moonrise</small><strong>{{ days[0].astro.moonrise }}</strong>
+          </div>
+          <div class="astro-item">
+            <span class="material-icons-round">dark_mode</span>
+            <small>Moonset</small><strong>{{ days[0].astro.moonset }}</strong>
+          </div>
+        </div>
+        <p class="moon-phase">
+          🌙 {{ days[0].astro.moon_phase }} · {{ days[0].astro.moon_illumination }}% visible
+        </p>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <p class="footer-main">
+        <span class="material-icons-round">wb_cloudy</span>
+        <strong>Weather Forecast</strong> · Designed &amp; developed by <strong>{{ developerName }}</strong>
+      </p>
+      <p class="footer-sub">
+        © {{ currentYear }} {{ developerName }}. All rights reserved ·
+        Powered by <a href="https://www.weatherapi.com/" target="_blank" rel="noopener">WeatherAPI.com</a>
+      </p>
+    </footer>
+    }
+  </div>
+</div>
